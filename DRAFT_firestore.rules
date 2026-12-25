@@ -1,0 +1,579 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmail(val) {
+      return val is string && val.size() >= 3 && val.size() <= 160 && val.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isValidUsername(val) {
+      return val is string && val.size() >= 3 && val.size() <= 40 && val.matches('^[a-z0-9._\\-]+$');
+    }
+
+    function isValidDateString(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidCategory(val) {
+      return val is string && val.size() >= 1 && val.size() <= 60;
+    }
+
+    function isValidUserCategory(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSheetColumn(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'label', 'order', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'label', 'order', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 60
+        && data.order is int && data.order >= 0 && data.order <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSheetRow(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'ownerName', 'ownerUsername', 'expenseDate',
+          'description', 'location', 'amounts', 'rowTotal', 'notes',
+          'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'ownerName', 'ownerUsername', 'expenseDate',
+          'description', 'location', 'amounts', 'rowTotal', 'notes',
+          'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 80
+        && isValidUsername(data.ownerUsername)
+        && isValidDateString(data.expenseDate)
+        && data.description is string && data.description.size() <= 200
+        && data.location is string && data.location.size() <= 200
+        && data.amounts is map && data.amounts.size() <= 40
+        && (data.rowTotal is int || data.rowTotal is float) && data.rowTotal >= 0 && data.rowTotal <= 4000000000
+        && data.notes is string && data.notes.size() <= 500
+        && isValidId(data.createdByUid)
+        && isValidId(data.updatedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConveyanceBill(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'ownerName', 'ownerUsername',
+          'refNo', 'billDate', 'employeeName', 'designation',
+          'rows', 'totalAmount', 'totalInWordsBn',
+          'preparedBy', 'checkedBy', 'receivedBy', 'approvedBy',
+          'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'ownerName', 'ownerUsername',
+          'refNo', 'billDate', 'employeeName', 'designation',
+          'rows', 'totalAmount', 'totalInWordsBn',
+          'preparedBy', 'checkedBy', 'receivedBy', 'approvedBy',
+          'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 80
+        && isValidUsername(data.ownerUsername)
+        && data.refNo is string && data.refNo.size() <= 60
+        && isValidDateString(data.billDate)
+        && data.employeeName is string && data.employeeName.size() <= 80
+        && data.designation is string && data.designation.size() <= 80
+        && data.rows is list && data.rows.size() <= 300
+        && (data.totalAmount is int || data.totalAmount is float) && data.totalAmount >= 0 && data.totalAmount <= 4000000000
+        && data.totalInWordsBn is string && data.totalInWordsBn.size() <= 400
+        && data.preparedBy is string && data.preparedBy.size() <= 80
+        && data.checkedBy is string && data.checkedBy.size() <= 80
+        && data.receivedBy is string && data.receivedBy.size() <= 80
+        && data.approvedBy is string && data.approvedBy.size() <= 80
+        && isValidId(data.createdByUid)
+        && isValidId(data.updatedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isMasterAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'neloypal94@gmail.com';
+    }
+
+    function isAdmin() {
+      return isMasterAdmin()
+        || (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isActiveUser() {
+      return isAdmin()
+        || (
+          isSignedIn()
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.disabled == false
+        );
+    }
+
+    // Validation Blueprints
+    function isValidAdminRegistry(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt'])
+        && isValidId(data.uid)
+        && isValidEmail(data.email)
+        && isValidId(data.grantedBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'username', 'displayName', 'email', 'role', 'disabled',
+          'authProvider', 'preferredLang', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'username', 'displayName', 'email', 'role', 'disabled',
+          'department', 'notes', 'authProvider', 'preferredLang',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && isValidUsername(data.username)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && isValidEmail(data.email)
+        && data.role in ['admin', 'user']
+        && data.disabled is bool
+        && (!('department' in data) || (data.department is string && data.department.size() <= 80))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 300))
+        && data.authProvider in ['google', 'password']
+        && data.preferredLang in ['en', 'bn']
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'ownerName', 'ownerUsername', 'amount', 'currency',
+          'expenseDate', 'category', 'description', 'notes',
+          'createdByUid', 'createdByName', 'updatedByUid', 'updatedByName',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'ownerName', 'ownerUsername', 'amount', 'currency',
+          'expenseDate', 'category', 'description', 'location', 'notes', 'rawLine',
+          'createdByUid', 'createdByName', 'updatedByUid', 'updatedByName',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 80
+        && isValidUsername(data.ownerUsername)
+        && (data.amount is int || data.amount is float) && data.amount > 0 && data.amount <= 100000000
+        && data.currency == 'BDT'
+        && isValidDateString(data.expenseDate)
+        && isValidCategory(data.category)
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 200
+        && (!('location' in data) || (data.location is string && data.location.size() <= 200))
+        && data.notes is string && data.notes.size() <= 1000
+        && (!('rawLine' in data) || (data.rawLine is string && data.rawLine.size() <= 500))
+        && isValidId(data.createdByUid)
+        && data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 80
+        && isValidId(data.updatedByUid)
+        && data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+          'id', 'entityType', 'entityId', 'action', 'actorUid', 'actorName',
+          'actorRole', 'targetOwnerId', 'summary', 'changeDetail', 'timestamp'
+        ])
+        && data.keys().hasOnly([
+          'id', 'entityType', 'entityId', 'action', 'actorUid', 'actorName',
+          'actorRole', 'targetOwnerId', 'summary', 'changeDetail',
+          'previousAmount', 'newAmount', 'timestamp'
+        ])
+        && isValidId(data.id)
+        && data.entityType in ['expense', 'user']
+        && isValidId(data.entityId)
+        && data.action in [
+          'CREATE', 'UPDATE', 'DELETE',
+          'USER_CREATE', 'USER_UPDATE', 'USER_DISABLE', 'USER_ENABLE'
+        ]
+        && isValidId(data.actorUid)
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80
+        && data.actorRole in ['admin', 'user']
+        && isValidId(data.targetOwnerId)
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 300
+        && data.changeDetail is string && data.changeDetail.size() <= 600
+        && (!('previousAmount' in data) || ((data.previousAmount is int || data.previousAmount is float) && data.previousAmount >= 0 && data.previousAmount <= 100000000))
+        && (!('newAmount' in data) || ((data.newAmount is int || data.newAmount is float) && data.newAmount >= 0 && data.newAmount <= 100000000))
+        && data.timestamp is timestamp;
+    }
+
+    // /admins/{adminUid} - Trusted Admin Registry
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isMasterAdmin()
+        && isValidId(adminUid)
+        && isValidAdminRegistry(incoming())
+        && incoming().uid == adminUid
+        && incoming().grantedBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isMasterAdmin() && isValidId(adminUid) && adminUid != request.auth.uid;
+    }
+
+    // /users/{userId} - Private User Profiles (PII Protected, Master Admin Management)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isMasterAdmin());
+      allow list: if isMasterAdmin();
+
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          // Strictly Master Admin creating own profile or provisioning standard user accounts
+          (isMasterAdmin() && (incoming().role == 'user' || userId == request.auth.uid))
+          // Public self-registration strictly locked to 'user' role, active status, and token email
+          || (
+            isOwner(userId)
+            && incoming().role == 'user'
+            && incoming().disabled == false
+            && incoming().authProvider in ['google', 'password']
+            && request.auth.token.email is string
+            && incoming().email.lower() == request.auth.token.email.lower()
+            && incoming().email.lower() != 'neloypal94@gmail.com'
+          )
+        );
+
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1: Strictly Master Admin can edit profile details, activate/deactivate accounts
+          (
+            isMasterAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'username', 'department', 'notes', 'disabled', 'preferredLang', 'updatedAt'
+            ])
+            && !(userId == request.auth.uid && incoming().disabled == true)
+          )
+          // Tier 2: Normal active user can ONLY edit displayName and preferredLang
+          || (
+            isOwner(userId)
+            && existing().disabled == false
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'preferredLang', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isMasterAdmin() && isValidId(userId) && userId != request.auth.uid;
+
+      // /users/{userId}/categories/{categoryId} - Strictly private custom categories per user
+      match /categories/{categoryId} {
+        allow get: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(categoryId)
+          && isOwner(userId)
+          && isActiveUser();
+
+        allow list: if isSignedIn()
+          && isValidId(userId)
+          && isOwner(userId)
+          && isActiveUser();
+
+        allow create: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(categoryId)
+          && isOwner(userId)
+          && isActiveUser()
+          && isValidUserCategory(incoming())
+          && incoming().id == categoryId
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(categoryId)
+          && isOwner(userId)
+          && isActiveUser()
+          && isValidUserCategory(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt']);
+
+        allow delete: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(categoryId)
+          && isOwner(userId)
+          && isActiveUser();
+      }
+
+      // /users/{userId}/sheetColumns/{columnId} - User-defined custom spreadsheet columns
+      match /sheetColumns/{columnId} {
+        allow get: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(columnId)
+          && (isAdmin() || (isOwner(userId) && isActiveUser()));
+
+        allow list: if isSignedIn()
+          && isValidId(userId)
+          && (isAdmin() || (isOwner(userId) && isActiveUser()));
+
+        allow create: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(columnId)
+          && isOwner(userId)
+          && isActiveUser()
+          && isValidSheetColumn(incoming())
+          && incoming().id == columnId
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(columnId)
+          && isOwner(userId)
+          && isActiveUser()
+          && isValidSheetColumn(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'order', 'updatedAt']);
+
+        allow delete: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(columnId)
+          && isOwner(userId)
+          && isActiveUser();
+      }
+    }
+
+    // /sheetRows/{rowId} - Customizable Tabular Daily/Trip Expense Rows
+    match /sheetRows/{rowId} {
+      allow get: if isSignedIn()
+        && isValidId(rowId)
+        && (isAdmin() || (existing().ownerId == request.auth.uid && isActiveUser()));
+
+      allow list: if isSignedIn() && (
+        isMasterAdmin()
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        || (resource.data.ownerId == request.auth.uid && isActiveUser())
+      );
+
+      allow create: if isSignedIn()
+        && isValidId(rowId)
+        && isValidSheetRow(incoming())
+        && incoming().id == rowId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdByUid == request.auth.uid
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isActiveUser();
+
+      allow update: if isSignedIn()
+        && isValidId(rowId)
+        && isValidSheetRow(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().ownerName == existing().ownerName
+        && incoming().ownerUsername == existing().ownerUsername
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'expenseDate', 'description', 'location', 'amounts', 'rowTotal',
+          'notes', 'updatedByUid', 'updatedAt'
+        ])
+        && isActiveUser()
+        && existing().ownerId == request.auth.uid;
+
+      allow delete: if isSignedIn()
+        && isValidId(rowId)
+        && isActiveUser()
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // /conveyanceBills/{billId} - Printable Conveyance Bill Sheets
+    match /conveyanceBills/{billId} {
+      allow get: if isSignedIn()
+        && isValidId(billId)
+        && (isAdmin() || (existing().ownerId == request.auth.uid && isActiveUser()));
+
+      allow list: if isSignedIn() && (
+        isMasterAdmin()
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        || (resource.data.ownerId == request.auth.uid && isActiveUser())
+      );
+
+      allow create: if isSignedIn()
+        && isValidId(billId)
+        && isValidConveyanceBill(incoming())
+        && incoming().id == billId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdByUid == request.auth.uid
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isActiveUser();
+
+      allow update: if isSignedIn()
+        && isValidId(billId)
+        && isValidConveyanceBill(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().ownerName == existing().ownerName
+        && incoming().ownerUsername == existing().ownerUsername
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'refNo', 'billDate', 'employeeName', 'designation',
+          'rows', 'totalAmount', 'totalInWordsBn',
+          'preparedBy', 'checkedBy', 'receivedBy', 'approvedBy',
+          'updatedByUid', 'updatedAt'
+        ])
+        && isActiveUser()
+        && existing().ownerId == request.auth.uid;
+
+      allow delete: if isSignedIn()
+        && isValidId(billId)
+        && isActiveUser()
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // /expenses/{expenseId} - BDT Expense Ledger
+    match /expenses/{expenseId} {
+      allow get: if isSignedIn()
+        && isValidId(expenseId)
+        && (isAdmin() || (existing().ownerId == request.auth.uid && isActiveUser()));
+
+      allow list: if isSignedIn() && (
+        isMasterAdmin()
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        || (resource.data.ownerId == request.auth.uid && isActiveUser())
+      );
+
+      allow create: if isSignedIn()
+        && isValidId(expenseId)
+        && isValidExpense(incoming())
+        && incoming().id == expenseId
+        && incoming().createdByUid == request.auth.uid
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isActiveUser()
+        && (
+          (isAdmin() && exists(/databases/$(database)/documents/users/$(incoming().ownerId)))
+          || incoming().ownerId == request.auth.uid
+        );
+
+      allow update: if isSignedIn()
+        && isValidId(expenseId)
+        && isValidExpense(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().ownerName == existing().ownerName
+        && incoming().ownerUsername == existing().ownerUsername
+        && incoming().currency == existing().currency
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdByName == existing().createdByName
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'amount', 'expenseDate', 'category', 'description', 'location', 'notes',
+          'updatedByUid', 'updatedByName', 'updatedAt'
+        ])
+        && isActiveUser()
+        && (isAdmin() || existing().ownerId == request.auth.uid);
+
+      allow delete: if isSignedIn()
+        && isValidId(expenseId)
+        && isActiveUser()
+        && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    // /auditLogs/{logId} - Immutable Append-Only Audit Trail
+    match /auditLogs/{logId} {
+      allow get: if isSignedIn()
+        && isValidId(logId)
+        && (isAdmin() || (existing().targetOwnerId == request.auth.uid && isActiveUser()));
+
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn()
+        && isValidId(logId)
+        && isValidAuditLog(incoming())
+        && incoming().id == logId
+        && incoming().actorUid == request.auth.uid
+        && incoming().timestamp == request.time
+        && isActiveUser()
+        && (
+          (isAdmin() && incoming().actorRole == 'admin')
+          || (
+            incoming().actorRole == 'user'
+            && incoming().entityType == 'expense'
+            && incoming().targetOwnerId == request.auth.uid
+            && incoming().action in ['CREATE', 'UPDATE', 'DELETE']
+          )
+        );
+
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

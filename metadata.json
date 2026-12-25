@@ -1,0 +1,6 @@
+{
+  "name": "Expense Manager",
+  "description": "Multi-user BDT expense tracking system with role-based access, reports, audit logs, and English/Bengali support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
